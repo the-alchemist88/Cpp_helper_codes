@@ -1,6 +1,6 @@
 # Classes
 
-To simply put, classes are the tools to abstract the entities in problem or solution domain. It helps to express complex entities as simpler representations in software. 
+A class is a user-defined type that groups together data and the operations that act on that data. It helps to express complex entities as simpler representations in software. 
 Classes are primarily associated with object-oriented programming, but in multiparadigm languages like C++, they can also be used to support generic and other programming styles.
 OOP is a programming approach; a programmer can decide to use this approach or another, and a programming language can have tools to support that approach or not. 
 For example C does not provide built-in support for inheritance or runtime polymorphism, but similar behavior can be emulated using structs and function pointers.
@@ -24,7 +24,7 @@ public:
  
 Notes on features of classes:
 
-- Member function syntax exists in language level.  They can be conceptually treated as free functions with an implicit object parameter(typically a pointer to the object) which corresponds to the type of the object on the left-hand side of the dot operator. Example:
+- Member function syntax exists in language level.  They can be conceptually treated as free functions with an implicit object parameter(typically a pointer to the object) which corresponds to the type(*Myfighter* in the below example) of the object on the left-hand side of the dot operator. Example:
 
 ```cpp
 class Enemyfighter {};
@@ -59,7 +59,7 @@ int main()
  
  void foo(Myclass); 
  ```
- - Member functions are implicitly inline when they are defined inside class, thus they don't violate ODR even if the class is placed in header file and this header file included by multiple source files. Ex:  
+ - Member functions are **implicitly inline** when they are defined inside class, thus they don't violate ODR even if the class is placed in header file and this header file included by multiple source files. Example:  
  ```cpp
 //Myclass.h
  
@@ -80,7 +80,7 @@ int Myclass::get() { // this will cause a linker error if it is included in mult
 	return mx;
 }
 ```
-- Member functions have access to private members of any object of type of that class, not only of the object the member function is called for. Ex:
+- Member functions have access to private members of any object of type of that class, not only of the object the member function is called for. Example:
  ```cpp
 class Myclass {
 public:
@@ -160,7 +160,7 @@ Myclass::Nested foo(Myclass::Nested) {}   // this is a free function
  ```
 
 - For non-static data members, initialization is performed via the constructor initializer list(CIL) or default member initializers. In CIL, initialization order follows the same order of declaration. 
-Thus, at CIL, making the order of initalization different than declaration order of variables may cause confusion and result in indeterminate values. Ex:
+Thus, at CIL, making the order of initalization different than declaration order of variables may cause confusion and result in indeterminate values. Example:
  ```cpp
 class Myclass {
 public:
@@ -181,7 +181,14 @@ private:
 	int me(8);  // error, direct initialization syntax is not allowed inside class
 };
  ```
-- "Special member functions" are unique in the way that compiler, instead of the programmer, can generate the code for them under some conditions. When compiler writes the code for special member functions, we use the term "default" in order to express it. For example: Compiler defaulted the default constructor of Myclass.
+
+- Special member functions are unique because, under certain conditions, the compiler can generate their definitions instead of requiring the programmer to provide them. We use the term **default** in order to express it. A special member function can be defaulted either implicitly by the compiler or explicitly by the programmer using *<special_member_func> = default*. Programmers can say, for example: "Compiler *defaulted* the default constructor of *Myclass*". Example:
+```cpp
+class Myclass {
+public:
+  Myclass() = default; // explicitly defaulted default constructor
+};
+```
 
 Special member functions are:
 
@@ -192,7 +199,11 @@ Special member functions are:
 5. Copy assignment  
 6. Move assignment (C++11)
 
-- When a special member function of a class is implicitly declared - defaulted by the compiler; if the generated definition is ill-formed then the compiler will delete that special function that it should generate.
+- -Whether a special member function is generated, suppressed, or defined as deleted depends on a number of language rules, stated above as certain conditions. The table below summarizes one of the most important sets of these rules: how declaring one special member function affects the compiler-generated ones.
+
+![Special Member Functions Table](./SpecialMembers.png)
+
+- When a special member function of a class is **implicitly declared-defaulted** by the compiler; if the generated definition is ill-formed then the compiler will delete that special function that it should generate. When the compiler implicitly declares a special member function, it also tries to generate its definition. If generating that definition is impossible (for example, because a base class or data member cannot be constructed, copied, moved, assigned, or destroyed as required), the compiler defines that special member function as deleted.
  ```cpp
 class Member {
 public:
@@ -210,30 +221,30 @@ int main()
  ```
 ## const member functions
 
-- const member functions have a hidden _const_ _class_type*_ paramater so that they cannot modify class data members. Note that const member functions cannot call non-const member functions. Ex:
+- const member functions have a hidden _const_ _class_type*_ paramater so that they cannot modify class data members. Note that const member functions cannot call non-const member functions. Example:
  ```cpp
 class Myclass {
 public:
 	void foo()
 	{
-		bar(); // ok, conversion from T* to const T*
+		bar();		// ok, conversion from T* to const T*
 	}
 
 	void bar() const
 	{
-		x = 54;     // error
-		foo();      // error, bar() passes hidden const Myclass* argument to foo(), but there is no conversion from const T* to T*
+		x = 54;		// error
+		foo();		// error, bar() passes hidden const Myclass* argument to foo(), but there is no conversion from const T* to T*
 		Myclass m;
-		m.foo();    // valid, this is called for m object via hidden Myclass*
-		baz();	    // valid
+		m.foo();	// valid, this is called for m object via hidden Myclass*
+		baz();		// valid
 	}
 
 	Myclass& baz() const
 	{
-		return *this;   // error, no conversion from const T* to T*, return type should be const Myclass&
+		return *this;	// error, no conversion from const T* to T*, return type should be const Myclass&
 	}
 
-    Myclass baz()       // function overloading
+    Myclass baz()		// function overloading
 	{
 		return *this;
 	}
@@ -253,8 +264,7 @@ int main() {
 	cm.foo();  // error, no conversion from const T* to T*
 }
 ```
-- mutable keyword is used for data members that do not participate in the logical state of the object and mutable data members can be mdofied by const member functions as well non-const member functions.  
-Note that this context of mutable keyword has no relation with the usage of it in lambda expressions.  
+- *mutable* keyword is used for data members that do not participate in the logical state of the object and mutable data members can be modified by const member functions as well non-const member functions. Note that this context of mutable keyword has no relation with the usage of it in lambda expressions.  
  ```cpp
 class Fighter {
 public:
