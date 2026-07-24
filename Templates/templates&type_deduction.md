@@ -4,14 +4,14 @@ Briefly speaking, the term **generic programming** denotes the style of programm
 However, it causes so-called type erasure and is generally considered not type-safe. Besides, in C++ and several other languages, inheritance tools(virtual dispatch etc.) are used to employ derived class' codes without knowing the type at runtime.
 Templates in C++ on the other hand, enable type-safe generic programming, unlike `void*` in C. 
 
-One of the most prominent differences between C and C++ compilers is that the C++ compiler can generate code at compile time. Consequently, we call such code, which instructs the compiler to generate code, **templates** and this style of coding as **Template Meta Programming(TMP)**. The types of templates are:
+One of the most prominent differences between C and C++ compilers is that the C++ compiler can generate code at compile time. Consequently, we call such code, which instructs the compiler to generate code, as **templates** and this style of coding as **Template Meta Programming(TMP)**. The types of templates are:
 
 - function template
 - class template
 - alias template(C++11)
 - variable template(C++14)
   
-Concepts are not templates themselves, but a way to constrain templates.
+**Concepts** are not templates themselves, but a way to constrain templates.
 - concepts(C++20)
 
 
@@ -27,11 +27,11 @@ template<comma-separated-list-of-parameters>
 ```
 In order for the compiler to generate the code from a template, it needs to know the types of arguments that correspond to template parameters. The compiler can obtain this information in three ways:
 
-1) Explicit template argument --> `vector<int> x{1, 2, 3}`
-2) Deduction:
-   - Template Argument Deduction - TAD (It was applicable only for function templates until C++17)
-   - Class Template Argument Deduction - CTAD (C++17)
-4) Default template argument --> `template<typename T = int>`
+- Explicit template argument --> `vector<int> x{1, 2, 3}`
+- Deduction:
+	- Template Argument Deduction - TAD (It was applicable only for function templates until C++17)
+	- Class Template Argument Deduction - CTAD (C++17)
+- Default template argument --> `template<typename T = int>`
 
 ## Function Templates
 
