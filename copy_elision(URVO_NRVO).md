@@ -146,12 +146,12 @@ Myclass(int x)
 In the initialization of an object, when the initializer is a prvalue of the same class type (ignoring cv-qualification) as the target object, since C++17, the language guarantees copy elision. One common example is when a function has a parameter of any class type and this function is called via a prvalue expression such as `Myclass{10}`. In the above example, the function *foo* takes `Myclass{10}` argument as an initializer expression for `Myclass mx` object when calling `foo(Myclass{10})`. The prvalue initializes the function parameter directly, so no separate temporary object is materialized.
 #### 2. Unnamed Return Value Optimization (URVO) (Returning a prvalue)
 
-When a prvalue is the operand of a return statement, this variant of copy elision is known as URVO (In C++17 and later, URVO is mandatory and no longer considered a form of copy elision)
+When a prvalue is the operand of a return statement, this variant of copy elision is known as **URVO** (In C++17 and later, URVO is mandatory and no longer considered a form of copy elision).
 
 ### 🟡 Optional copy elision
 *Still an optional compiler optimization.*
 
-#### 1: Named Return Value Optimization (NRVO)
+#### 1. Named Return Value Optimization (NRVO)
 
 In a return statement, when the operand is the name of a non-volatile object with automatic storage duration, which isn't a function parameter or a catch
 clause parameter, and which is of the same class type (ignoring cv-qualification) as the function return type. This variant of copy elision is known as **NRVO**. The following example demonstrates both URVO and NRVO:
@@ -228,11 +228,11 @@ f_NRVO() returned
 ~Myclass() is called for 0x7ffe6d66074e  
 ~Myclass() is called for 0x7ffe6d66074f  
 ```
-Using `-fno-elide-constructors` flag, which will prevent non-mandatory copy elision, compiler calls move ctor to initialize `obj2`(0x7ffe6d66074e) and then calls dtor for named object in function `f_NRVO()`. On the other hand, without any flag, named object and `obj2` are the same object.  
+Using `-fno-elide-constructors` flag, which will prevent non-mandatory copy elision, compiler calls move ctor to initialize `obj2`(0x7ffe6d66074e) and then calls destructor for named object in function `f_NRVO()`. On the other hand, without any flag, named object and `obj2` are the same object.  
 
-Running the same code with C++14 without any copy elision, two copy/move ctors should be called for each object initialization. First is for constructing the temporary objects(via return expression) that will initialize `obj1` and `obj2` where the functions are called, second is for constructing of `obj1` and `obj2`. Since function call expressions are PR value expressions, move ctor is first choice for `obj1` and `obj2`.  
+Running the same code with C++14 without any copy elision, two copy/move ctors should be called for each object initialization. First is for constructing the temporary objects(via return expression) that will initialize `obj1` and `obj2` where the functions are called, second is for constructing of `obj1` and `obj2`. Since function call expressions are prvalue expressions, move ctor is first choice for `obj1` and `obj2`.  
 
-Output with `-fno-elide-constructors` option in GCC for C++14:
+Output with `-fno-elide-constructors` flag in GCC for C++14:
 ```text
 f_URVO() is called  
 Myclass() is called for 0x7ffc2d9a683f  
@@ -286,7 +286,7 @@ int main()
 
 If we compare copy construction, move construction, and copy elision in terms of efficiency;
 
-1) For members of trivial types (such as int, double, pointers, or arrays of them), moving is effectively identical to copying because these types have no resources to transfer ownership of. Consequently, a compiler-generated move constructor offers no performance advantage over a compiler-generated copy constructor in such cases. Example:
+For members of trivial types (such as int, double, pointers, or arrays of them), moving is effectively identical to copying because these types have no resources to transfer ownership of. Consequently, a compiler-generated move constructor offers no performance advantage over a compiler-generated copy constructor in such cases. Example:
 ```cpp
 class Myclass
 {
@@ -300,12 +300,12 @@ class Myclass
 {
 	int arr[100];
 	double x,y,z;
-	string str;
+	std::string str;
 }
 ```
-However for this class above; moving and copying will differ because of string element. A move constructor can transfer the resources owned by the std::string, whereas the copy constructor creates an independent copy of its contents.
+However for this class above; moving and copying will differ because of string element. A move constructor can transfer the resources owned by the `std::string`, whereas the copy constructor creates an independent copy of its contents.
 
-2) Nevertheless copy elision is the most favorable among three in terms of efficiency, because it avoids creating intermediate objects and constructs the result directly in the destination. In other words, it uses the same object - no additional copy or move construction is performed.
+Nevertheless copy elision is the most favorable among three in terms of efficiency, because it avoids creating intermediate objects and constructs the result directly in the destination. In other words, it uses the same object - no additional copy or move construction is performed.
    
 ## Conclusion
 Guaranteed copy elision does not mean that the compiler optimizes away a copy or move operation. Instead, the standard defines the program such that no copy or move operation ever exists. Consequently, the copy/move constructor does not even need to be accessible in these cases.
