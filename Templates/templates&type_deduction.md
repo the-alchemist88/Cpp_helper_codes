@@ -1,10 +1,11 @@
 # Generic Programming and Templates
 
-Briefly speaking, the term **generic programming** denotes the style of programming that is independent of types. For example, C uses `void*` to eliminate dependency on specific types.
-However, it causes so-called type erasure and is generally considered not type-safe. Besides, in C++ and several other languages, inheritance tools(virtual dispatch etc.) are used to employ derived class' codes without knowing the type at runtime.
-Templates in C++ on the other hand, enable type-safe generic programming, unlike `void*` in C. 
+In this article, the fundamentals of templates, including parameterization and instantiation, will first be introduced. The mechanisms used by the compiler to deduce template arguments will then be examined. These concepts will subsequently be used to explain auto type deduction, forwarding references, braced-init-lists, and finally two-phase lookup.
 
-One of the most prominent differences between C and C++ compilers is that the C++ compiler can generate code at compile time. Consequently, we call such code, which instructs the compiler to generate code, as **templates** and this style of coding as **Template Meta Programming(TMP)**. The types of templates are:
+Briefly speaking, the term **generic programming** denotes the style of programming that is independent of types. For example, C can achieve type-independent code using mechanisms such as `void*`.
+However, this approach comes at the cost of type safety and is commonly referred to as **type erasure**. In C++, runtime polymorphism through mechanisms such as inheritance and virtual dispatch can also be used to work with objects without knowing their concrete types at compile time. On the other hand, C++ templates enable type-safe generic programming while preserving type information at compile time.
+
+Templates allow the compiler to _generate specialized code_ at compile time based on template arguments. Templates are primarily a mechanism for generic programming, while **Template Metaprogramming (TMP)** refers to using templates to perform computation or make decisions at compile time. The main kinds of templates are:
 
 - function template
 - class template
@@ -14,18 +15,21 @@ One of the most prominent differences between C and C++ compilers is that the C+
 **Concepts** are not templates themselves, but a way to constrain templates.
 - concepts(C++20)
 
+### Syntax: 
+```cpp
+template<comma-separated-list-of-parameters>
+```
 
 Template parameters can be:
 
 - type parameter   		--> template<typename T>
 - non-type parameter 	--> template<int n>
-- template parameter 	--> parameter itself is a template (rare usage)
+- template template parameter → a template used as a template parameter (rare usage). Example:
+  ```cpp
+  template<template<typename> class Container>
+  ```
 
-### Syntax: 
-```cpp
-template<comma-separated-list-of-parameters>
-```
-In order for the compiler to generate the code from a template, it needs to know the types of arguments that correspond to template parameters. The compiler can obtain this information in three ways:
+To instantiate a template, the compiler needs to determine the template arguments corresponding to its template parameters. The compiler can obtain this information in three ways:
 
 - Explicit template argument --> `vector<int> x{1, 2, 3}`
 - Deduction:
@@ -35,90 +39,100 @@ In order for the compiler to generate the code from a template, it needs to know
 
 ## Function Templates
 
-Function templates are functions that are parameterized to represent a family of functions. The keyword `typename` introduces a type parameter. The process of replacing template parameters with concrete types is called instantiation. It results in a **specialization**(instance) of a template. 
+Function templates are functions that are parameterized to represent a family of functions. The keyword `typename` introduces a type parameter. The process of substituting template arguments into a template is called **instantiation**. It results in a **specialization**(instance) of a template. 
 
-## Translation of Templates
-
-Templates are compiled in two phases, this mechanism is called **two-phase lookup**:
-
-**First phase**:
-- Without instantiation at definition time, the template code itself is checked for correctness independently of the template parameters. This includes:
-	- Syntax errors are discovered, such as missing semicolons.
-	- Using unknown names (type names, function names, …) that don’t depend on template parameters are discovered.
-	- Static assertions that don’t depend on template parameters are checked.
-
-- If there are multiple template parameters, ambiguity conditions are checked.
-
-**Second phase**:
-- At instantiation time, the template code is checked (again) to ensure that all code is valid. That is, now especially, all parts that depend on template parameters are
-double-checked.
-
-Example:
+As we mentioned above, when calling a function template, template arguments do not always have to be specified explicitly. For example:
 ```cpp
 template<typename T>
 void func(T x)
 {
-    foo(x);  // unknown name, possible to find x with ADL, compiles without an error
-    x.bar(); // unknown name, depends on template parameter, compiles witout an error 
-    //baz(); // error
 }
-```
-
-## Code Generation: Templates vs. Standard Functions
-
-As we explained above, C++ compiler acts as a code generator for templates. It only writes concrete function code (instantiation) when it encounters a unique set of template arguments.
-
-### Type-Based Selection (`template<typename T>`)
-  
-The compiler generates one function for each unique type. If the type T is the same, the compiler reuses the existing specialization.
-
-```cpp
-template<typename T>
-void f(T n) {}
-
-f(1);   // T is int -> f(int) is generated.
-f(5);   // T is int -> Reuse f(int). No new code.
-f(1.0); // T is double -> f(double) is generated. (Total: 2 functions)
-```
-
-### Value-Based Selection (`template<int N>`)
-  
-For Non-type Template Parameters (NTTP), the value itself is part of the function's identity (the signature). Every unique value of N triggers the generation of a new,
-distinct function in the binary.
-```cpp
-template<int N>
-void g() {}
-
-g<1>(); // N=1 -> g<1>() is generated.
-g<5>(); // N=5 -> g<5>() is generated. (Total: 2 functions)
-```
-
-### Standard Functions (`void h(int n)`)
-
-Standard functions are compiled only once, regardless of how many different values are passed to them.
-
-```cpp
-void h(int n) {}
-
-h(1); // Calls the single instance of h(int).
-h(5); // Calls the same instance of h(int).
-```
-
-## Template Argument Deduction(TAD)
-
-Auto type deduction and TAD work very similarly with one exception : `std::initializer_list`. `auto` has a special rule for braced-init-list.
-```cpp
-template<typename T>
-void fun(T x) {}
 
 int main()
 {
-	auto x = { 1,2,3 };   // OK
-	fun({ 1,2,3 });       // error
+	func<int>(42);  // T is specified explicitly as int
+	func(42);       // T must be deduced
 }
 ```
-In auto type deduction,
-type deduction is made for the keyword `auto`, not for the variable name itself. Thus, reference and pointer declarators must be taken into account separately. 
+
+In the second function call, `func(42);`, the compiler determines the template argument from the function argument. This process is called **Template Argument Deduction (TAD)**.
+
+## Template Argument Deduction(TAD)
+
+Auto type deduction and template argument deduction follow very similar rules.
+
+When a function template is called without explicitly specifying its template arguments, the compiler can often deduce them from the function arguments. If we start with the simplest case, where the template parameter directly corresponds to the function parameter type:
+```cpp
+template<typename T>
+void func(T x)
+{
+}
+
+int main()
+{
+    func(42);       // T is deduced as int
+    func(3.14);     // T is deduced as double
+    func('a');      // T is deduced as char
+}
+```
+
+Conceptually, `func(42)` can be viewed as the compiler deducing `T = int` and then instantiating `func<int>`.
+
+The compiler uses the function argument to determine the template argument `T`.
+
+```cpp
+template<typename T>
+void func(T x)
+{
+}
+
+int main()
+{
+    int i = 10;
+    double d = 3.14;
+
+    func(i);  // T = int
+    func(d);  // T = double
+}
+```
+
+The deduced type depends on the parameter type as well.
+```cpp
+template<typename T>
+void func(T x); // cv-qualifiers drop and array decay and function-to-pointer conversion occur
+
+template<typename T>
+void func(T& x);
+```
+Example:
+
+```cpp
+template<typename T>
+// Since the parameter is passed by value, top-level const is not part of the deduced `T`.
+void func(T x);
+
+int x = 10;
+const int cx = 20;
+
+func(x);   // T = int
+func(cx);  // T = int
+```
+
+Example with pass by reference:
+
+```cpp
+template<typename T>
+void func(T& x);
+
+func(x);   // T = int
+func(cx);  // T = const int
+```
+
+When the parameter is a reference, `T` is deduced from the referred-to type, including its cv-qualifiers.
+
+Auto type deduction follows rules that are very similar to template argument deduction. In fact, many auto declarations can be understood by imagining an equivalent function template.
+
+In auto type deduction, type deduction is made for the keyword `auto`, not for the variable name itself. Thus, reference and pointer declarators must be taken into account separately. 
 In general, there are three cases:
 
 1) `auto x = expr;`	-->	cv qualifiers and refs drop. Array and function decay occur. Equivalent function template is:
@@ -127,15 +141,15 @@ In general, there are three cases:
    void func(T x);
    ```
 
-2) `auto& x  = expr;`	-->	cv qualifiers don't drop. Array and function decay don't occur. Cannot be bound to R value expression. Equivalent function template is:
+2) `auto& x  = expr;`	-->	cv qualifiers don't drop. Array and function decay don't occur. Cannot be bound to rvalue expression. Equivalent function template is:
    ```cpp
    template<typename T>
    void func(T& x);
    ```
 
-3) `auto&& x = expr;`	-->	This is a forwarding (aka universal) reference. In contexts where rvlaue syntax appears with deduction, it will be a universal reference. The type of `x` depends on the value category of expr:  
-	- if `expr` is an lvalue then type for `auto` keyword will be deduced as T&, thus type of `x` will be T& according to reference collapsing rules.  
-	- if `expr` is an rvalue(PR value or X value) then type for `auto` keyword will be deduced as T&&, thus type of `x` will be T&& according to reference collapsing rules.  
+3) `auto&& x = expr;`	-->	This is a forwarding reference, also called a “universal reference.” When `auto&&` participates in type deduction, it can behave as a forwarding reference. The type of `x` depends on the value category of expr:  
+	- if `expr` is an lvalue then `auto` will be deduced as `T&`, thus type of `x` will be T& according to reference collapsing rules.  
+	- if `expr` is an rvalue(PR value or X value) then `auto` will be deduced as T&&, thus type of `x` will be `T&&` according to reference collapsing rules.  
 	Equivalent function template is:
    ```cpp
    template<typename T>
@@ -166,6 +180,7 @@ int main()
     auto&& var9 = ca;   // type is const int(&)[10]. ca is lvalue expression, according to reference collapsing rules var should be lvalue ref
 }
 ```
+
 A practical way to inspect the deduced type of an expression in templates is to use the following helper class:
 ```cpp
 template<typename T>
@@ -198,8 +213,23 @@ int main()
     baz(arr);
 }
 ```
-In the example above, since *TypeTeller* is a forward declaration(incomplete class), the compiler will issue an error when instantiating it inside template functions. And in the error message it adds the type information of template
-parameter T, for each function call. Example:
+
+In the example above, since `class TypeTeller` is a forward declaration(incomplete class), instantiating `TypeTeller<T>` requires a complete class definition, so the compiler reports an error and typically includes the deduced type for T in the diagnostic.
+
+So far, auto deduction and template argument deduction have behaved very similarly. However, there is an important special case involving braced-init-lists. `auto` assumes that a braced initializer represents a `std::initializer_list`, but template type deduction does not.
+
+```cpp
+template<typename T>
+void fun(T x) {}
+
+int main()
+{
+	auto x = { 1,2,3 };   // OK
+	fun({ 1,2,3 });       // error: A braced-init-list does not have a type by itself
+}
+```
+
+Another example with further explanation:
 ```cpp
 #include <initializer_list>
 
@@ -215,21 +245,108 @@ void func2(std::initializer_list<T>)
 
 auto createInitList()
 {
-    return { 1, 3, 5, 7 }; // error, can't deduce type, auto in a function return type or a lambda parameter implies template type deduction, not auto type deduction
+    return { 1, 3, 5, 7 }; // error: auto return type deduction cannot deduce a type from a braced-init-list
 }
 
 int main()
 {
     auto initList = { 1, 3, 5, 7 }; // ok, type of initList is std::initializer_list<int>
-    func1({ 1, 3, 5, 7 }); 			// error, can't deduce type for T
+    func1({ 1, 3, 5, 7 }); 			// error: template argument deduction cannot deduce T
     func1(initList);  				// ok, type of T is std::initializer_list<int>
     func2({ 1, 3, 5, 7 }); 			// ok, T deduced as int
 }
 ```
-So the only real difference between auto type deduction and template type deduction is that *auto* assumes that a braced initializer represents a `std::initializer_list`, but template type deduction
-does not.
 
-Examples of template parameter type mismatch situations:
+### Why does "{1, 3, 5, 7}" behave differently in these cases?
+
+The key point is that `{1, 3, 5, 7}` is a **braced-init-list**, not an expression with its own type.
+
+It can be used to initialize different types depending on the context:
+
+```cpp
+std::initializer_list<int> list{1, 3, 5, 7};
+std::vector<int> vec{1, 3, 5, 7};
+```
+
+So it is important not to think of `{1, 3, 5, 7}` itself as having the type `std::initializer_list<int>`.
+
+There is, however, a special rule for `auto` type deduction:
+
+```cpp
+auto initList = {1, 3, 5, 7};
+```
+
+Here, `auto` is deduced as:
+
+```cpp
+std::initializer_list<int>
+```
+
+This is why `func1(initList)` works: by the time `func1` is called, `initList` is an actual object with a known type.
+
+On the other hand:
+
+```cpp
+func1({1, 3, 5, 7});
+```
+
+fails because `func1` is declared as:
+
+```cpp
+template<typename T>
+void func1(T);
+```
+
+Template argument deduction needs to determine `T` from the function argument. But the braced-init-list itself has no type, so there is no `T` that can be deduced.
+
+The second function provides the compiler with a parameter type that can be matched against the braced-init-list:
+
+```cpp
+template<typename T>
+void func2(std::initializer_list<T>);
+```
+
+Here, the parameter explicitly tells the compiler that an `initializer_list` is expected. The compiler can therefore inspect the elements of the braced-init-list and deduce:
+
+```mermaid
+flowchart TD
+    A["{1, 3, 5, 7}"] --> B["Elements are int"]
+    B --> C["T = int"]
+    C --> D["std::initializer_list<int>"]
+```
+
+Therefore:
+
+```cpp
+func2({1, 3, 5, 7});  // OK
+```
+
+Finally, this does not work:
+
+```cpp
+auto createInitList()
+{
+    return {1, 3, 5, 7};
+}
+```
+
+Although `auto` can deduce `std::initializer_list<int>` in a variable declaration, `auto` return type deduction does not use the same special rule for a braced-init-list. The compiler therefore cannot determine the return type.
+
+If an `initializer_list` is intended, the return type must be specified:
+
+```cpp
+std::initializer_list<int> createInitList()
+{
+    return {1, 3, 5, 7};
+}
+```
+
+The important takeaway is:
+
+A braced-init-list does not have a type by itself. Its meaning and resulting type depend on the context in which it is used.
+
+
+Examples of template argument deduction failures:
 ```cpp
 template<typename T>
 void func1(T, T)
@@ -243,16 +360,86 @@ void func2(T, T&&)
 
 int main()
 {
-	func1(1, 5u); // error, T can be int or unsigned int
+    // T would need to be both int and unsigned int, so deduction fails
+	func1(1, 5u); 
 	int x{};
-	
-	func2(x,x);   // error, T can be int or int&
+
+	// T is deduced differently from the two parameters (int vs int&), so template argument deduction fails
+	func2(x,x);   
 }
+```
+
+So far, we have focused on how template arguments are determined. But when does the compiler actually check the template body? This leads us to one of the defining characteristics of C++ templates: two-phase lookup.
+
+## Translation of Templates
+
+Names in templates are generally handled in two phases. This mechanism is commonly referred to as **two-phase lookup**.
+
+**First phase**:
+- At the template definition stage, the compiler checks everything that can be checked without knowing the template arguments. This includes:
+	- Syntax errors are discovered, such as missing semicolons.
+	- Using unknown names (type names, function names, …) that don’t depend on template parameters are discovered.
+	- Static assertions that don’t depend on template parameters are checked.
+
+- If there are multiple template parameters, ambiguity conditions are checked.
+
+**Second phase**:
+- At instantiation time, the template code is checked (again) to ensure that all code is valid. That is, now especially, all parts that depend on template parameters are
+double-checked.
+
+Example:
+```cpp
+template<typename T>
+void func(T x)
+{
+    foo(x);  // dependent call; possible to find x with ADL, lookup may be performed again at instantiation
+	x.bar(); // dependent member access; validity depends on T
+	baz();   // non-dependent name; error is detected immediately
+}
+```
+
+## Code Generation: Templates vs. Standard Functions
+
+As we explained above, C++ compiler acts as a code generator for templates. It instantiates a template for each required set of template arguments, producing a corresponding specialization.
+
+### Type-Based Selection (`template<typename T>`)
+  
+Each unique type results in a distinct function template specialization.
+
+```cpp
+template<typename T>
+void f(T n) {}
+
+f(1);   // T is int -> f(int) is instantiated
+f(5);   // T is int -> Reuse f(int). No new specialization
+f(1.0); // T is double -> f(double) is instantiated
+```
+
+### Value-Based Selection (`template<int N>`)
+  
+For Non-type Template Parameters (NTTP), the value itself is part of the function's identity (the signature). Every unique value of `N` results in a distinct function template specialization. The compiler may generate separate code for each specialization.
+```cpp
+template<int N>
+void g() {}
+
+g<1>(); // N=1 -> g<1>() is instantiated
+g<5>(); // N=5 -> g<5>() is instantiated
+```
+
+### Standard Functions (`void h(int n)`)
+
+Standard functions are compiled only once, regardless of how many different values are passed to them.
+
+```cpp
+void h(int n) {}
+
+h(1); // Calls the single instance of h(int)
+h(5); // Calls the same instance of h(int)
 ```
 
 ## Abbreviated Template Syntax
 
-- There is a shorter syntax for writing function templates:
+- Since C++20, function templates can also be written using abbreviated function template syntax:
 
 ```cpp
 void fun(auto x, auto y)
@@ -322,7 +509,7 @@ int (&fun())[15]
 is equivalent to:
 
 ```cpp
-auto func() -> int[15]
+auto func() -> int (&)[15]
 {
 	return arr;
 }
@@ -331,7 +518,8 @@ auto func() -> int[15]
 In practice, this syntax is most commonly used when the return type depends on template parameters.
 ```cpp
 template<typename T, typename U>
-auto sum(T x, U y) -> decltype(x + y) // since decltype(x + y) cannot be put in place of "auto" keyword as return type, it is placed after "->" token
+// The trailing return type allows the return type to depend on function parameters, which are not in scope at the beginning of the declaration.
+auto sum(T x, U y) -> decltype(x + y) 
 {
 	return x + y;
 }
@@ -339,7 +527,7 @@ auto sum(T x, U y) -> decltype(x + y) // since decltype(x + y) cannot be put in 
 
 ## Auto return type (C++14)
 
-In this syntax the compiler deduces the return type by inspecting the return statement(s) within the function body. This is known as Return Type Deduction.
+The compiler deduces the return type from the function's return statements. This is known as Return Type Deduction.
 
 ```cpp
 auto sum(int x, int y)
@@ -352,7 +540,7 @@ auto sum(int x, int y)
 
 - The function definition (the body) must be visible to the compiler at the point of call for deduction to occur.
 
-- For recursive functions, at least one return statement must precede the recursive call to allow the compiler to deduce the type first.
+- In a recursive function, the return type must be deducible before a recursive call that depends on it is instantiated.
 
 
 ## References
