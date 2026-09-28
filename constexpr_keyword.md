@@ -1,12 +1,10 @@
 # constexpr keyword
 
-Briefly, constexpr keyword ensures that a variable can only be initalized with a constant expression, by causing a syntax error in the contrary case. It will make the variable it qualifies, _const_ and _inline_(inline variables added by C++17 standard) implicitly. Please note that there is no type such as "constexpr T", it denotes "const T".
-```cpp
-const int x = 5;
-```
-Can x be used where the code requires constant expression, for example as a case label or for indicating array size? 
+`constexpr` ensures that a variable can only be initialized with a constant expression; otherwise the program is ill-formed and the compiler reports an error. A constant expression is an expression that the compiler can evaluate at compile time and that produces a constant value according to the C++ rules.
 
-In C language the answer is no. In C++: It depends whether it is initalized by a constant expression or not, if x is initialized by a constant expression, then yes.
+Can `x` be used where the code requires a constant expression, for example as a case label or for indicating array size?
+
+In C language the answer is no. In C++ it depends on whether `x` is a `const` variable of **integral or enumeration type** initialized by a constant expression. If so, then yes.
 
 Ex:
 ```cpp
@@ -17,20 +15,130 @@ int main()
 	const int x = 5;
 	const int y = foo();
 	int z = x + 4;
-	
+
 	int a[x]; // ok
-	int b[y]; // error, y is not a constant expression
-	int c[z]; // error, z is not a constant expression
+	int b[y]; // error, y is not a constant expression (*)
+	int c[z]; // error, z is not a constant expression (*)
 }
 ```
+(*) GCC and Clang accept variable length arrays as an extension, so they do not report an error by default. Use `-pedantic-errors` to get the standard-conforming error.
+
+This rule for `const` does **not** cover other types such as floating point. This is where `constexpr` differs from `const`:
+
+```cpp
+const int i = 5;
+const double d = 1.5;
+constexpr double cd = 1.5;
+
+static_assert(i == 5);    // ok
+static_assert(d == 1.5);  // error, d is not usable in constant expressions
+static_assert(cd == 1.5); // ok
+```
+
+## Which expressions are evaluated as a constant expression?
+
+General rule: an expression is a constant expression if, during its evaluation, nothing depends on a runtime value, no non-`constexpr` function is called, and no undefined behavior occurs.
+
+- Literals
+
+  ```cpp
+  5
+  3.14
+  true
+  'A'
+  ```
+
+- Expressions formed from literals and other constant expressions (arithmetic, comparison, logical, conditional)
+
+  ```cpp
+  5 + 3
+  10 * 2
+  20 / 5
+  10 > 5 && 3 < 7
+  true ? 10 : 20
+  ```
+
+- Values of `constexpr` variables
+
+  ```cpp
+  constexpr int x = 10;
+  constexpr int y = x + 5;
+  ```
+
+- Calls to `constexpr` functions, when the call can be evaluated at compile time
+
+  ```cpp
+  constexpr int square(int x) {
+      return x * x;
+  }
+
+  constexpr int x = square(5);
+  ```
+
+- Compile-time operations such as `sizeof`
+
+  ```cpp
+  sizeof(int)
+  ```
+
+- Appropriate uses of `constexpr` objects
+
+  ```cpp
+  constexpr std::array<int, 3> a{1, 2, 3};
+  constexpr int x = a[0];
+  ```
+
+## Which expressions are not evaluated as a constant expression?
+
+Expressions that depend on *runtime values* cannot be constant expressions.
+
+- Non-const variables
+
+  ```cpp
+  int n = 10;
+
+  constexpr int x = n;  // Not a constant expression
+  ```
+
+  The fact that `n` currently contains `10` is not enough. `n` is a non-const variable and can change at runtime.
+
+- Expressions involving non-const variables
+
+  ```cpp
+  int x = 10;
+
+  x + 5;  // Not a constant expression
+  ```
+
+  But if `x` is a `constexpr` variable:
+
+  ```cpp
+  constexpr int x = 10;
+
+  x + 5;  // Constant expression
+  ```
+
+- Expressions whose evaluation has undefined behavior
+
+  ```cpp
+  constexpr int a = 1 / 0;                    // error, division by zero
+  constexpr int b = std::numeric_limits<int>::max() + 1; // error, overflow
+  ```
+
 ## constexpr Variables
 
-- A constexpr variable can only be initialized by a constant expressions.
+- A `constexpr` variable can only be initialized by constant expressions.
+
 ```cpp
 constexpr int x = 10; // x's type is const int
 ```
 Ex:
 ```cpp
+#include <iostream>
+#include <type_traits>
+
+using namespace std;
+
 int main()
 {
 	int i{};
@@ -50,11 +158,13 @@ true
 constexpr int arr[] = {1,3,5,7,9};
 constexpr int x = arr[1] + arr[3] + 6;
 ```
-- constexpr variables are implicitly const. 
+
+- A `constexpr` variable is always `const`, and it is also implicitly `inline` when it qualifies a static data member (inline variables were added by C++17).
+Please note that there is **no** type such as *constexpr T*, it denotes *const T*.
 
 Ex1:
 ```cpp
-constexpr int x = 10;
+constexpr int x = 10; // type of x is const int
 x = 5; // error
 ```
 Ex2:
@@ -62,17 +172,32 @@ Ex2:
 int g = 7;
 int main()
 {
-	constexpr int* p1 = &g; // p1 is const
+	constexpr int* p1 = &g; // p1 is int* const: the pointer is const, the pointee is not
 
 	*p1 = 10; // ok
 	p1 = nullptr; // error
 
-	constexpr const int* p2 = &g; // p2 and also the type it points to is const
+	constexpr const int* p2 = &g; // p2 is const int* const: both the pointer and the pointee are const
 	*p2 = 20; // error
 }
 ```
-### Note  
-Compiler may not allocate storage for x due to optimization reasons. However in some ways programmer can force it:
+`&g` is a constant expression because `g` has static storage duration, so its address is fixed. Taking the address of a local (automatic) variable, as in `constexpr int* p = &local;`, does not compile.
+
+### Linkage and inline at namespace scope
+
+At namespace scope, a `constexpr` variable is implicitly `const` and therefore has **internal linkage**; it is **not** implicitly `inline`. Every translation unit gets its own copy. Use `inline constexpr` (C++17) to get a single object with external linkage across translation units.
+
+```cpp
+constexpr int x = 10;          // internal linkage, one copy per TU
+inline constexpr int y = 10;   // external linkage, one object
+
+struct S {
+	static constexpr int z = 5; // implicitly inline since C++17, external linkage
+};
+```
+
+### Note
+Compiler may not allocate storage for `x` due to optimization reasons. However in some ways programmer can force it:
 ```cpp
 constexpr int x{7};
 std::cout << &x;
@@ -80,41 +205,53 @@ std::cout << &x;
 
 ## constexpr Functions
 
-Every function cannot be a constexpr function, here are several restrictions about a function that is to be qualified as constexpr:
+Not every function can be a `constexpr` function. The restrictions depend on the C++ standard version:
 
-1) Cannot have static variables,
-2) The type of return expression, paramaters and local variables should be literal type,
-3) There are some rules about exception handling which will not be covered here. 
+- **virtual:** A `constexpr` function cannot be `virtual` before C++20. Since C++20, `constexpr virtual` functions are allowed.
+- **Types:** The return type and parameter types must be literal types (until C++23, where this requirement was relaxed).
+- **Function body:** The body must obey the rules required for constant evaluation.
+  - `try` blocks: not allowed before C++20. Since C++20 a `try` block may appear, but evaluating a `throw` expression is never a constant expression, so a constant evaluation cannot end with a thrown exception.
+  - `goto` and labels (other than `case`/`default`), definitions of non-literal variables, and definitions of `static` or `thread_local` variables: not allowed in the body until C++23. Since C++23 they may appear in the body, but a constant evaluation cannot pass through the definition of a `static`, `thread_local` or non-literal variable.
+- **At least one constant call:** Until C++23, if no set of arguments could ever produce a constant expression, the program is ill-formed, no diagnostic required. This requirement was removed in C++23.
 
-The main characteristic of constexpr functions: if the return type, types of passed arguments and local variables are literal type, then return value can be obtained at compile time.
-Since compiler can generate return values of constexpr functions in compile time, they will require less operations during run time.
-Keep in mind that constexpr functions are implicitly inline. Ex:
+The main characteristic of `constexpr` functions: if the return type, parameter types and local variable types are literal types, and the arguments are constant expressions, then the return value can be obtained at compile time. When a call is evaluated at compile time, it requires fewer operations at run time. If the arguments are not constant expressions, the function simply runs at run time like a normal function.
+
+`constexpr` functions are implicitly `inline`.
+
+### Compile-time evaluation
+
 ```cpp
 constexpr int foo(int x) {
-	return x *x;
+	return x * x;
 }
 
 int bar(int x) {
-	return x *x;
+	return x * x;
 }
 
 int main()
 {
-	auto x = foo(5);			// even if most compilers calculate return value in compile time, standards don't ensure it
-	auto y = bar(5);			// either variable nor function is constexpr, nevertheless compilers can make optimization and calculate return value in compile time
-	constexpr auto z = foo(5);	// calculation will be done in compile time, this is assured by the standards
+	auto x = foo(5);			// even if most compilers calculate the return value at compile time, the standard doesn't ensure it
+	auto y = bar(5);			// neither the variable nor the function is constexpr, nevertheless compilers can optimize and calculate the return value at compile time
+	constexpr auto z = foo(5);	// calculation will be done at compile time, this is assured by the standard
 }
 ```
 
-## Reminder: Optimizations in C++
+### consteval and constinit
 
-1) Compiler optimizations. This can be divided into two categories(compilers may have different abilities and can be customized with optimization switches):  
-	- Reorganizing the source code to generate a more effective assembly code without changing the observable behavior(such as inline expansion, modifying the loops, dead code elimination etc.)  
-	- Compiler can write code for the programmer(templates)
-	
-3) Link-time optimizations(LTO)
-4) Processor optimizations(branch prediction, changing the order of operations etc.)
+- `consteval` (C++20) declares an *immediate function*: every call must produce a constant, i.e. it is always evaluated at compile time.
+- `constinit` (C++20) can be applied to variables with static or thread storage duration. It guarantees constant initialization (no dynamic initialization), but the variable is **not** `const`, so it can be modified later.
 
- 
-  
-  
+```cpp
+consteval int sq(int x) { return x * x; }
+
+constinit int counter = sq(4); // initialized at compile time, still modifiable
+
+int main()
+{
+	int n = 3;
+	// int a = sq(n);  // error, n is not a constant expression
+	int b = sq(3);     // ok, evaluated at compile time
+	++counter;         // ok, constinit does not imply const
+}
+```
