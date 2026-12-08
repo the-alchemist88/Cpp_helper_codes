@@ -230,12 +230,12 @@ Car* create_random_car()
 
     switch (dist(eng))                                  // select the car brand to construct
     {
-    case 0: return new Volvo;
-    case 1: return new Audi;
-    case 2: return new Toyota;
-    case 3: return new Mercedes;
-    case 4: return new Ferrari;
-    case 5: return new VolvoXC90;
+    case 0: cout << "Volvo\n"; return new Volvo;
+    case 1: cout << "Audi\n"; return new Audi;
+    case 2: cout << "Toyota\n"; return new Toyota;
+    case 3: cout << "Mercedes\n"; return new Mercedes;
+    case 4: cout << "Ferrari\n"; return new Ferrari;
+    case 5: cout << "VolvoXC90\n"; return new VolvoXC90;
     }
 
     return nullptr;
