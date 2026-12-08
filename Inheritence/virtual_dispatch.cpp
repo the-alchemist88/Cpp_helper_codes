@@ -5,6 +5,7 @@ void car_game(Car* p)
 {
     Car* pnewcar = p->clone();
     p->test_car();
+    delete pnewcar;
     (void)getchar();
     system("cls");
 }
@@ -31,6 +32,7 @@ int main()
         ptr = create_random_car();
         cout << *ptr << "\n";
         car_game(ptr);
+        delete ptr;
     }
 
 }
