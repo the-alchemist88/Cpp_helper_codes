@@ -12,7 +12,7 @@ void car_game(Car* p)
 
 //void car_game(Car& p)     // ok, reference semantics allow virtual dispatch
 //{
-//p->test_car();
+//p.test_car();
 //(void)getchar();
 //system("cls");
 //}
